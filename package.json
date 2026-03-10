@@ -1,0 +1,35 @@
+{
+  "name": "lib-real-time-curve",
+  "version": "1.0.0",
+  "description": "A frontend JavaScript library for real-time curve visualization",
+  "main": "dist/lib-real-time-curve.cjs.js",
+  "module": "dist/lib-real-time-curve.esm.js",
+  "browser": "dist/lib-real-time-curve.umd.js",
+  "exports": {
+    ".": {
+      "import": "./dist/lib-real-time-curve.esm.js",
+      "require": "./dist/lib-real-time-curve.cjs.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "rollup -c",
+    "dev": "rollup -c -w"
+  },
+  "keywords": [
+    "real-time",
+    "curve",
+    "chart",
+    "visualization",
+    "canvas",
+    "animation"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@rollup/plugin-terser": "^1.0.0",
+    "rollup": "^4.18.0"
+  }
+}
