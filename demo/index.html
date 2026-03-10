@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>lib-real-time-curve — Real-Time Curve Visualization</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --border:   #30363d;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --accent:   #00d4aa;
+      --accent2:  #ff7b54;
+      --accent3:  #a78bfa;
+      --code-bg:  #010409;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      line-height: 1.6;
+      padding: 2rem 1rem 3rem;
+    }
+
+    .container { max-width: 940px; margin: 0 auto; }
+
+    /* ── Header ──────────────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+    }
+    header p { color: var(--muted); font-size: 1.05rem; }
+
+    .badges { display: flex; justify-content: center; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .badge-live   { background: var(--accent);  color: #000; }
+    .badge-canvas { background: #1f6feb;         color: #fff; }
+    .badge-mit    { background: #388bfd26;       color: #58a6ff; border: 1px solid #388bfd; }
+
+    /* ── Card ────────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    .card-title { font-size: 1rem; font-weight: 600; }
+
+    .value-pill {
+      margin-left: auto;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 3px 14px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .value-pill b { font-size: 1.05rem; }
+
+    /* ── Canvas ──────────────────────────────────────────────────────────── */
+    canvas {
+      display: block;
+      width: 100%;
+      height: 240px;
+      border-radius: 4px;
+      cursor: crosshair;
+    }
+    canvas.sm { height: 160px; }
+
+    /* ── Controls ────────────────────────────────────────────────────────── */
+    .controls {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button {
+      background: var(--code-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      line-height: 1.4;
+    }
+    button:hover { background: var(--border); border-color: var(--muted); }
+    button.primary {
+      background: var(--accent);
+      color: #000;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #00b896; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .speed-label { font-size: 0.8rem; color: var(--muted); margin-left: 0.25rem; }
+
+    .seq-note {
+      margin-top: 0.75rem;
+      font-size: 0.825rem;
+      color: var(--muted);
+    }
+    .seq-note code {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: ui-monospace, monospace;
+      color: var(--accent2);
+    }
+
+    /* ── Two-column layout ───────────────────────────────────────────────── */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+    @media (max-width: 580px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* ── Code block ──────────────────────────────────────────────────────── */
+    .code-wrap {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow-x: auto;
+      margin-top: 0.75rem;
+    }
+    pre {
+      padding: 1.1rem 1.25rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      line-height: 1.75;
+      color: #c9d1d9;
+    }
+    .kw  { color: #ff7b72; }
+    .str { color: #a5d6ff; }
+    .cm  { color: #8b949e; font-style: italic; }
+    .nm  { color: #79c0ff; }
+    .fn  { color: #d2a8ff; }
+    .op  { color: #ff7b72; }
+
+    /* ── API table ───────────────────────────────────────────────────────── */
+    .api-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 0.75rem; }
+    .api-table th, .api-table td {
+      text-align: left;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .api-table th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .api-table td code {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+    }
+    .api-table tr:last-child td { border-bottom: none; }
+
+    /* ── Footer ──────────────────────────────────────────────────────────── */
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.875rem;
+      margin-top: 2rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ── Header ────────────────────────────────────────────────────────── -->
+  <header>
+    <h1>lib-real-time-curve</h1>
+    <p>A JavaScript library for real-time dynamic-value curve visualization</p>
+    <div class="badges">
+      <span class="badge badge-live">Live Demo</span>
+      <span class="badge badge-canvas">Canvas API</span>
+      <span class="badge badge-mit">MIT License</span>
+    </div>
+  </header>
+
+  <!-- ── Main demo ─────────────────────────────────────────────────────── -->
+  <div class="card">
+    <div class="card-header">
+      <span class="badge badge-live">Live</span>
+      <span class="card-title">Vibration Intensity (0 – 20)</span>
+      <div class="value-pill">Current value: <b id="val1" style="color:var(--accent)">—</b></div>
+    </div>
+
+    <canvas id="demo1"></canvas>
+
+    <div class="controls">
+      <button class="primary" id="btnPlay">▶&nbsp; Play Example</button>
+      <button id="btnPause">⏸&nbsp; Pause</button>
+      <button id="btnReset">↺&nbsp; Reset</button>
+      <button id="btnRand">＋&nbsp; Push Random</button>
+      <span class="speed-label">100 ms / value</span>
+    </div>
+
+    <p class="seq-note">
+      Example sequence from the problem:
+      <code>0 2 4 6 6 6 8 12 18 8 6 0</code>
+      — each value is pushed every&nbsp;100 ms.
+      The curve scrolls left in real-time, showing the last 5 seconds of data.
+    </p>
+  </div>
+
+  <!-- ── Two smaller demos ─────────────────────────────────────────────── -->
+  <div class="two-col">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Custom Colour</span>
+        <div class="value-pill">Value: <b id="val2" style="color:var(--accent2)">—</b></div>
+      </div>
+      <canvas id="demo2" class="sm"></canvas>
+      <p class="seq-note" style="margin-top:0.5rem">
+        <code style="color:var(--accent2)">lineColor: '#ff7b54'</code>
+        &nbsp;·&nbsp; 4-second window &nbsp;·&nbsp; 120 ms interval
+      </p>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Linear (no smooth)</span>
+        <div class="value-pill">Value: <b id="val3" style="color:var(--accent3)">—</b></div>
+      </div>
+      <canvas id="demo3" class="sm"></canvas>
+      <p class="seq-note" style="margin-top:0.5rem">
+        <code style="color:var(--accent3)">smooth: false</code>
+        &nbsp;·&nbsp; 4-second window &nbsp;·&nbsp; 80 ms interval
+      </p>
+    </div>
+  </div>
+
+  <!-- ── Code example ──────────────────────────────────────────────────── -->
+  <div class="card">
+    <h2 class="card-title">Quick Start</h2>
+    <div class="code-wrap"><pre><span class="cm">// Install</span>
+<span class="cm">// npm install lib-real-time-curve</span>
+
+<span class="kw">import</span> RealTimeCurve <span class="kw">from</span> <span class="str">'lib-real-time-curve'</span>;
+
+<span class="cm">// Attach to any &lt;canvas&gt; element</span>
+<span class="kw">const</span> curve <span class="op">=</span> <span class="kw">new</span> <span class="fn">RealTimeCurve</span>(<span class="str">'#myCanvas'</span>, {
+  min:       <span class="nm">0</span>,       <span class="cm">// y-axis minimum</span>
+  max:       <span class="nm">20</span>,      <span class="cm">// y-axis maximum</span>
+  duration:  <span class="nm">5000</span>,   <span class="cm">// visible window in ms (default: 5000)</span>
+  lineColor: <span class="str">'#00d4aa'</span>,
+  lineWidth: <span class="nm">2</span>,
+  smooth:    <span class="kw">true</span>,    <span class="cm">// Bézier smoothing (default: true)</span>
+});
+
+<span class="cm">// Push values whenever your device / sensor reports them</span>
+<span class="kw">const</span> values <span class="op">=</span> [<span class="nm">0</span>, <span class="nm">2</span>, <span class="nm">4</span>, <span class="nm">6</span>, <span class="nm">6</span>, <span class="nm">6</span>, <span class="nm">8</span>, <span class="nm">12</span>, <span class="nm">18</span>, <span class="nm">8</span>, <span class="nm">6</span>, <span class="nm">0</span>];
+<span class="kw">let</span> i <span class="op">=</span> <span class="nm">0</span>;
+<span class="fn">setInterval</span>(() <span class="op">=></span> curve.<span class="fn">push</span>(values[i<span class="op">++</span> <span class="op">%</span> values.length]), <span class="nm">100</span>);
+
+<span class="cm">// Control the loop manually if needed</span>
+curve.<span class="fn">stop</span>();    <span class="cm">// pause rendering</span>
+curve.<span class="fn">start</span>();   <span class="cm">// resume rendering</span>
+curve.<span class="fn">clear</span>();   <span class="cm">// remove all data</span>
+curve.<span class="fn">destroy</span>(); <span class="cm">// clean up observers & RAF</span></pre></div>
+  </div>
+
+  <!-- ── Options reference ──────────────────────────────────────────────── -->
+  <div class="card">
+    <h2 class="card-title">Options</h2>
+    <table class="api-table">
+      <thead>
+        <tr>
+          <th>Option</th>
+          <th>Type</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><code>min</code></td>         <td>number</td>  <td><code>0</code></td>              <td>Minimum y-axis value</td></tr>
+        <tr><td><code>max</code></td>         <td>number</td>  <td><code>20</code></td>             <td>Maximum y-axis value</td></tr>
+        <tr><td><code>duration</code></td>    <td>number</td>  <td><code>5000</code></td>           <td>Visible time window in milliseconds</td></tr>
+        <tr><td><code>lineColor</code></td>   <td>string</td>  <td><code>'#00d4aa'</code></td>      <td>Curve / line colour</td></tr>
+        <tr><td><code>lineWidth</code></td>   <td>number</td>  <td><code>2</code></td>              <td>Line stroke width (px)</td></tr>
+        <tr><td><code>bgColor</code></td>     <td>string</td>  <td><code>'#0d1117'</code></td>      <td>Canvas background colour</td></tr>
+        <tr><td><code>gridColor</code></td>   <td>string</td>  <td><code>'rgba(255,255,255,0.08)'</code></td> <td>Grid line colour</td></tr>
+        <tr><td><code>labelColor</code></td>  <td>string</td>  <td><code>'rgba(255,255,255,0.5)'</code></td>  <td>Axis label colour</td></tr>
+        <tr><td><code>smooth</code></td>      <td>boolean</td> <td><code>true</code></td>           <td>Enable Bézier-curve smoothing</td></tr>
+        <tr><td><code>showGrid</code></td>    <td>boolean</td> <td><code>true</code></td>           <td>Draw background grid lines</td></tr>
+        <tr><td><code>showLabels</code></td>  <td>boolean</td> <td><code>true</code></td>           <td>Draw y / x axis labels</td></tr>
+        <tr><td><code>padding</code></td>     <td>object</td>  <td><code>{ top:20, right:10, bottom:30, left:45 }</code></td> <td>Inner drawing-area padding (px)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ── Footer ────────────────────────────────────────────────────────── -->
+  <footer>
+    <p>
+      <a href="https://github.com/lovense-dev/lib-real-time-curve" target="_blank" rel="noopener">
+        GitHub: lovense-dev/lib-real-time-curve
+      </a>
+      &nbsp;·&nbsp; MIT License
+    </p>
+  </footer>
+
+</div><!-- /container -->
+
+<!-- Load the UMD bundle built from src/index.js -->
+<script src="../dist/lib-real-time-curve.umd.js"></script>
+<script>
+  'use strict';
+
+  // Resolve the class from the UMD named-export object
+  const Curve = window.RealTimeCurve.RealTimeCurve || window.RealTimeCurve['default'];
+
+  /* ── Demo 1: vibration intensity example ─────────────────────────────── */
+  const c1 = new Curve(document.getElementById('demo1'), {
+    min: 0, max: 20, duration: 5000, lineColor: '#00d4aa',
+  });
+
+  const SEQ = [0, 2, 4, 6, 6, 6, 8, 12, 18, 8, 6, 0];
+  let idx1 = 0, timer1 = null;
+
+  function play() {
+    if (timer1) return;
+    timer1 = setInterval(function () {
+      var v = SEQ[idx1 % SEQ.length];
+      c1.push(v);
+      document.getElementById('val1').textContent = v;
+      idx1++;
+    }, 100);
+    document.getElementById('btnPlay').textContent = '▶  Playing…';
+    document.getElementById('btnPlay').disabled = true;
+    document.getElementById('btnPause').disabled = false;
+  }
+
+  function pause() {
+    clearInterval(timer1);
+    timer1 = null;
+    document.getElementById('btnPlay').textContent = '▶  Play Example';
+    document.getElementById('btnPlay').disabled = false;
+    document.getElementById('btnPause').disabled = true;
+  }
+
+  document.getElementById('btnPlay').onclick  = play;
+  document.getElementById('btnPause').onclick = pause;
+  document.getElementById('btnReset').onclick = function () {
+    pause();
+    c1.clear();
+    idx1 = 0;
+    document.getElementById('val1').textContent = '—';
+  };
+  document.getElementById('btnRand').onclick = function () {
+    var v = Math.round(Math.random() * 20);
+    c1.push(v);
+    document.getElementById('val1').textContent = v;
+  };
+
+  document.getElementById('btnPause').disabled = true;
+  play(); // auto-start on page load
+
+  /* ── Demo 2: custom colour ────────────────────────────────────────────── */
+  var c2 = new Curve(document.getElementById('demo2'), {
+    min: 0, max: 20, duration: 4000, lineColor: '#ff7b54',
+  });
+  var idx2 = 4;
+  setInterval(function () {
+    var v = SEQ[idx2 % SEQ.length];
+    c2.push(v);
+    document.getElementById('val2').textContent = v;
+    idx2++;
+  }, 120);
+
+  /* ── Demo 3: linear (no smooth) ──────────────────────────────────────── */
+  var c3 = new Curve(document.getElementById('demo3'), {
+    min: 0, max: 20, duration: 4000, lineColor: '#a78bfa', smooth: false,
+  });
+  var idx3 = 8;
+  setInterval(function () {
+    var v = SEQ[idx3 % SEQ.length];
+    c3.push(v);
+    document.getElementById('val3').textContent = v;
+    idx3++;
+  }, 80);
+</script>
+</body>
+</html>
