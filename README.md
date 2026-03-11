@@ -65,7 +65,7 @@ setInterval(() => curve.push(values[i++ % values.length]), 100);
 
 | Method | Description |
 |--------|-------------|
-| `push(value)` | Record a new data point at the current timestamp; starts the render loop automatically |
+| `push(value, curveIndex?)` | Record a new data point at the current timestamp; `curveIndex` selects which curve (default `0`); starts the render loop automatically |
 | `start()` | Start / resume the 60 fps render loop |
 | `stop()` | Pause rendering; the last frame stays visible |
 | `clear()` | Remove all stored data and redraw an empty canvas |
@@ -87,6 +87,34 @@ setInterval(() => curve.push(values[i++ % values.length]), 100);
 | `showGrid` | `boolean` | `true` | Draw background grid lines |
 | `showLabels` | `boolean` | `true` | Draw y/x axis labels |
 | `padding` | `object` | `{top:20,right:10,bottom:30,left:45}` | Inner drawing-area padding in px |
+| `curves` | `array` | `null` | Per-curve config objects `[{ lineColor?, lineWidth? }, …]` — enables multi-curve mode (see below) |
+
+---
+
+## Multiple curves on one canvas
+
+Pass a `curves` array to display several data series simultaneously on a single `<canvas>`.  
+Each entry may override `lineColor` and/or `lineWidth`; omitted properties fall back to the top-level option values.
+
+```js
+const chart = new RealTimeCurve('#myCanvas', {
+  min: 0,
+  max: 20,
+  duration: 5000,
+  curves: [
+    { lineColor: '#00d4aa' }, // curve 0 – e.g. vibration
+    { lineColor: '#ff7b54' }, // curve 1 – e.g. rotation
+  ],
+});
+
+// Push values to each curve by zero-based index
+chart.push(vibrationValue);       // index 0 (default)
+chart.push(rotationValue, 1);     // index 1
+```
+
+All curves share the same y-axis scale (`min` / `max`) and time window (`duration`), making it easy to compare the intensity of multiple device modes side-by-side.
+
+> **Backward-compatible:** existing code that creates `new RealTimeCurve(canvas, options)` without `curves` continues to work exactly as before. `push(value)` still addresses the single curve (index 0).
 
 ---
 
