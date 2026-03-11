@@ -241,6 +241,35 @@
     </p>
   </div>
 
+  <!-- ── Multi-curve demo ──────────────────────────────────────────────── -->
+  <div class="card">
+    <div class="card-header">
+      <span class="badge badge-live">Live</span>
+      <span class="card-title">Multi-Curve — Vibration &amp; Rotation (same canvas)</span>
+      <div class="value-pill">
+        <span style="color:var(--accent)">⬤</span> Vibration: <b id="valM1" style="color:var(--accent)">—</b>
+        &nbsp;&nbsp;
+        <span style="color:var(--accent2)">⬤</span> Rotation: <b id="valM2" style="color:var(--accent2)">—</b>
+      </div>
+    </div>
+
+    <canvas id="demoMulti"></canvas>
+
+    <div class="controls">
+      <button class="primary" id="btnMultiPlay">▶&nbsp; Play Example</button>
+      <button id="btnMultiPause">⏸&nbsp; Pause</button>
+      <button id="btnMultiReset">↺&nbsp; Reset</button>
+      <span class="speed-label">100 ms / value</span>
+    </div>
+
+    <p class="seq-note">
+      Both curves share the same canvas and y-axis scale. Vibration:
+      <code>0 2 4 6 6 6 8 12 18 8 6 0</code> &nbsp;·&nbsp;
+      Rotation: <code>0 4 8 12 16 20 16 12 8 4 0 0</code>.
+      Use <code>push(value, curveIndex)</code> to address each curve independently.
+    </p>
+  </div>
+
   <!-- ── Two smaller demos ─────────────────────────────────────────────── -->
   <div class="two-col">
     <div class="card">
@@ -275,7 +304,7 @@
 
 <span class="kw">import</span> RealTimeCurve <span class="kw">from</span> <span class="str">'lib-real-time-curve'</span>;
 
-<span class="cm">// Attach to any &lt;canvas&gt; element</span>
+<span class="cm">// ── Single curve (original usage, unchanged) ──────────────────────────</span>
 <span class="kw">const</span> curve <span class="op">=</span> <span class="kw">new</span> <span class="fn">RealTimeCurve</span>(<span class="str">'#myCanvas'</span>, {
   min:       <span class="nm">0</span>,       <span class="cm">// y-axis minimum</span>
   max:       <span class="nm">20</span>,      <span class="cm">// y-axis maximum</span>
@@ -294,7 +323,20 @@
 curve.<span class="fn">stop</span>();    <span class="cm">// pause rendering</span>
 curve.<span class="fn">start</span>();   <span class="cm">// resume rendering</span>
 curve.<span class="fn">clear</span>();   <span class="cm">// remove all data</span>
-curve.<span class="fn">destroy</span>(); <span class="cm">// clean up observers & RAF</span></pre></div>
+curve.<span class="fn">destroy</span>(); <span class="cm">// clean up observers & RAF</span>
+
+<span class="cm">// ── Multiple curves on one canvas ────────────────────────────────────</span>
+<span class="kw">const</span> multi <span class="op">=</span> <span class="kw">new</span> <span class="fn">RealTimeCurve</span>(<span class="str">'#myCanvas'</span>, {
+  min: <span class="nm">0</span>, max: <span class="nm">20</span>, duration: <span class="nm">5000</span>,
+  curves: [
+    { lineColor: <span class="str">'#00d4aa'</span> }, <span class="cm">// curve 0 – vibration</span>
+    { lineColor: <span class="str">'#ff7b54'</span> }, <span class="cm">// curve 1 – rotation</span>
+  ],
+});
+
+<span class="cm">// Push values to each curve by zero-based index</span>
+multi.<span class="fn">push</span>(vibrationValue);       <span class="cm">// index 0 (default)</span>
+multi.<span class="fn">push</span>(rotationValue, <span class="nm">1</span>);     <span class="cm">// index 1</span></pre></div>
   </div>
 
   <!-- ── Options reference ──────────────────────────────────────────────── -->
@@ -322,6 +364,7 @@ curve.<span class="fn">destroy</span>(); <span class="cm">// clean up observers 
         <tr><td><code>showGrid</code></td>    <td>boolean</td> <td><code>true</code></td>           <td>Draw background grid lines</td></tr>
         <tr><td><code>showLabels</code></td>  <td>boolean</td> <td><code>true</code></td>           <td>Draw y / x axis labels</td></tr>
         <tr><td><code>padding</code></td>     <td>object</td>  <td><code>{ top:20, right:10, bottom:30, left:45 }</code></td> <td>Inner drawing-area padding (px)</td></tr>
+        <tr><td><code>curves</code></td>      <td>array</td>   <td><code>null</code></td>             <td>Per-curve config objects <code>[{ lineColor?, lineWidth? }, …]</code>. Enables multi-curve mode; use <code>push(value, index)</code> to address each curve by its zero-based index.</td></tr>
       </tbody>
     </table>
   </div>
@@ -391,6 +434,57 @@ curve.<span class="fn">destroy</span>(); <span class="cm">// clean up observers 
 
   document.getElementById('btnPause').disabled = true;
   play(); // auto-start on page load
+
+  /* ── Multi-curve demo: vibration + rotation ──────────────────────────── */
+  var cMulti = new Curve(document.getElementById('demoMulti'), {
+    min: 0, max: 20, duration: 5000,
+    curves: [
+      { lineColor: '#00d4aa' }, // curve 0 – vibration
+      { lineColor: '#ff7b54' }, // curve 1 – rotation
+    ],
+  });
+
+  var SEQ_VIB = [0, 2, 4, 6, 6, 6, 8, 12, 18, 8, 6, 0];
+  var SEQ_ROT = [0, 4, 8, 12, 16, 20, 16, 12, 8, 4, 0, 0];
+  var idxM1 = 0, idxM2 = 6, timerMulti = null;
+
+  function playMulti() {
+    if (timerMulti) return;
+    timerMulti = setInterval(function () {
+      var v1 = SEQ_VIB[idxM1 % SEQ_VIB.length];
+      var v2 = SEQ_ROT[idxM2 % SEQ_ROT.length];
+      cMulti.push(v1, 0); // vibration → curve 0
+      cMulti.push(v2, 1); // rotation  → curve 1
+      document.getElementById('valM1').textContent = v1;
+      document.getElementById('valM2').textContent = v2;
+      idxM1++;
+      idxM2++;
+    }, 100);
+    document.getElementById('btnMultiPlay').textContent = '▶  Playing…';
+    document.getElementById('btnMultiPlay').disabled = true;
+    document.getElementById('btnMultiPause').disabled = false;
+  }
+
+  function pauseMulti() {
+    clearInterval(timerMulti);
+    timerMulti = null;
+    document.getElementById('btnMultiPlay').textContent = '▶  Play Example';
+    document.getElementById('btnMultiPlay').disabled = false;
+    document.getElementById('btnMultiPause').disabled = true;
+  }
+
+  document.getElementById('btnMultiPlay').onclick  = playMulti;
+  document.getElementById('btnMultiPause').onclick = pauseMulti;
+  document.getElementById('btnMultiReset').onclick = function () {
+    pauseMulti();
+    cMulti.clear();
+    idxM1 = 0; idxM2 = 6;
+    document.getElementById('valM1').textContent = '—';
+    document.getElementById('valM2').textContent = '—';
+  };
+
+  document.getElementById('btnMultiPause').disabled = true;
+  playMulti(); // auto-start on page load
 
   /* ── Demo 2: custom colour ────────────────────────────────────────────── */
   var c2 = new Curve(document.getElementById('demo2'), {

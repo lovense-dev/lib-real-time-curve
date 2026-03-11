@@ -46,6 +46,14 @@ const DEFAULTS = {
   showLabels: true,
   /** Inner drawing-area padding in pixels */
   padding: { top: 20, right: 10, bottom: 30, left: 45 },
+  /**
+   * Per-curve configuration for multi-curve mode.
+   * Each entry may specify `lineColor` and/or `lineWidth`; omitted properties
+   * fall back to the top-level `lineColor` / `lineWidth` options.
+   * When omitted the instance operates in single-curve mode (backward-compatible).
+   * @type {Array<{lineColor?: string, lineWidth?: number}>|null}
+   */
+  curves: null,
 };
 
 /**
@@ -76,8 +84,27 @@ class RealTimeCurve {
       padding: { ...DEFAULTS.padding, ...(options.padding || {}) },
     };
 
-    /** @type {Array<{value: number, time: number}>} */
-    this._data = [];
+    // Build the internal curves array.
+    // Each entry holds per-curve rendering config and its own data buffer.
+    const curvesConfig = Array.isArray(options.curves) && options.curves.length > 0
+      ? options.curves
+      : null;
+
+    /** @type {Array<{lineColor: string, lineWidth: number, _data: Array<{value:number, time:number}>}>} */
+    this._curves = curvesConfig
+      ? curvesConfig.map((c) => ({
+          lineColor: c.lineColor !== undefined ? c.lineColor : this.options.lineColor,
+          lineWidth: c.lineWidth !== undefined ? c.lineWidth : this.options.lineWidth,
+          _data: [],
+        }))
+      : [{ lineColor: this.options.lineColor, lineWidth: this.options.lineWidth, _data: [] }];
+
+    /**
+     * Legacy alias for the first curve's data buffer (backward-compatible).
+     * @type {Array<{value: number, time: number}>}
+     */
+    this._data = this._curves[0]._data;
+
     this._running = false;
     this._rafId = null;
 
@@ -97,13 +124,19 @@ class RealTimeCurve {
   // ── Public API ─────────────────────────────────────────────────────────────
 
   /**
-   * Push a new value onto the curve.
+   * Push a new value onto the specified curve.
    * Starts the render loop automatically if it is not already running.
    *
-   * @param {number} value  The data value to record at the current instant.
+   * @param {number} value        The data value to record at the current instant.
+   * @param {number} [curveIndex=0]  Zero-based index of the curve to push to (default: 0).
    */
-  push(value) {
-    this._data.push({ value: +value, time: performance.now() });
+  push(value, curveIndex = 0) {
+    if (curveIndex < 0 || curveIndex >= this._curves.length) {
+      throw new RangeError(
+        `RealTimeCurve: curveIndex ${curveIndex} is out of bounds (0–${this._curves.length - 1})`
+      );
+    }
+    this._curves[curveIndex]._data.push({ value: +value, time: performance.now() });
     if (!this._running) this.start();
   }
 
@@ -132,7 +165,9 @@ class RealTimeCurve {
 
   /** Remove all stored data points and redraw an empty canvas. */
   clear() {
-    this._data = [];
+    for (const curve of this._curves) {
+      curve._data.length = 0;
+    }
     this.stop();
     this._draw(performance.now());
   }
@@ -159,16 +194,18 @@ class RealTimeCurve {
   /** Remove data points that have scrolled completely off the left edge. */
   _prune(now) {
     const cutoff = now - this.options.duration * PRUNE_BUFFER;
-    let i = 0;
-    while (i < this._data.length && this._data[i].time < cutoff) i++;
-    if (i > 0) this._data.splice(0, i);
+    for (const curve of this._curves) {
+      let i = 0;
+      while (i < curve._data.length && curve._data[i].time < cutoff) i++;
+      if (i > 0) curve._data.splice(0, i);
+    }
   }
 
   _draw(now) {
     const { ctx, options, _w: W, _h: H } = this;
     const {
       padding: P, bgColor, gridColor, labelColor,
-      lineColor, lineWidth, min, max, duration, smooth,
+      min, max, duration, smooth,
       showGrid, showLabels,
     } = options;
 
@@ -228,13 +265,12 @@ class RealTimeCurve {
       }
     }
 
-    if (this._data.length < 2) return;
+    if (this._curves.every((c) => c._data.length < 2)) return;
 
     // ── map data to canvas coordinates ──────────────────────────────────────
     const range = max - min || 1; // guard against division by zero when min === max
     const toX = (t) => P.left + DW * (1 - (now - t) / duration);
     const toY = (v) => P.top + DH * (1 - Math.min(1, Math.max(0, (v - min) / range)));
-    const pts = this._data.map((d) => ({ x: toX(d.time), y: toY(d.value) }));
 
     // ── clip to drawing area ─────────────────────────────────────────────────
     ctx.save();
@@ -242,34 +278,42 @@ class RealTimeCurve {
     ctx.rect(P.left, P.top, DW, DH);
     ctx.clip();
 
-    // gradient fill under the curve
-    const grad = ctx.createLinearGradient(0, P.top, 0, P.top + DH);
-    grad.addColorStop(0, colorWithAlpha(lineColor, 0.35));
-    grad.addColorStop(1, colorWithAlpha(lineColor, 0.02));
+    for (const curve of this._curves) {
+      if (curve._data.length < 2) continue;
 
-    ctx.beginPath();
-    curvePath(ctx, pts, smooth);
-    ctx.lineTo(pts[pts.length - 1].x, P.top + DH);
-    ctx.lineTo(pts[0].x, P.top + DH);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
+      const pts = curve._data.map((d) => ({ x: toX(d.time), y: toY(d.value) }));
+      const curveColor = curve.lineColor;
+      const curveWidth = curve.lineWidth;
 
-    // curve line
-    ctx.beginPath();
-    curvePath(ctx, pts, smooth);
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = lineWidth;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.stroke();
+      // gradient fill under the curve
+      const grad = ctx.createLinearGradient(0, P.top, 0, P.top + DH);
+      grad.addColorStop(0, colorWithAlpha(curveColor, 0.35));
+      grad.addColorStop(1, colorWithAlpha(curveColor, 0.02));
 
-    // dot at the most-recent data point
-    const lp = pts[pts.length - 1];
-    ctx.beginPath();
-    ctx.arc(lp.x, lp.y, lineWidth * 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = lineColor;
-    ctx.fill();
+      ctx.beginPath();
+      curvePath(ctx, pts, smooth);
+      ctx.lineTo(pts[pts.length - 1].x, P.top + DH);
+      ctx.lineTo(pts[0].x, P.top + DH);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // curve line
+      ctx.beginPath();
+      curvePath(ctx, pts, smooth);
+      ctx.strokeStyle = curveColor;
+      ctx.lineWidth = curveWidth;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // dot at the most-recent data point
+      const lp = pts[pts.length - 1];
+      ctx.beginPath();
+      ctx.arc(lp.x, lp.y, curveWidth * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = curveColor;
+      ctx.fill();
+    }
 
     ctx.restore();
   }
