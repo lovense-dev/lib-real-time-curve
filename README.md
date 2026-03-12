@@ -7,7 +7,7 @@ Draws an auto-scrolling, animated curve on a `<canvas>` element as dynamic value
 
 ## ✨ Demo
 
-Open **[demo/index.html](./demo/index.html)** in your browser (or deploy the repo to GitHub Pages with the root as the serving directory).
+**[👉 Live Demo](https://lovense-dev.github.io/lib-real-time-curve/demo/)** — click to open directly in your browser.
 
 The demo visualizes the vibration-intensity sequence `0 2 4 6 6 6 8 12 18 8 6 0` from a device that reports a value every **100 ms**.
 
